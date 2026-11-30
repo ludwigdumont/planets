@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLUTO // STATS</title>
+<style>
+  :root{--y:#FFD84D;--b:#58C4DD;--p:#ff4fd8;--g:#7CFF9B;--r:#FF5A5A;--ink:#E8E6F0;--dim:#7d7a92;--bg:#04030a}
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+    font:700 13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-font-smoothing:none;letter-spacing:.04em}
+  #px{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:0}
+  .crt{position:fixed;inset:0;pointer-events:none;z-index:50;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65));
+    animation:flick 4s infinite steps(1)}
+  @keyframes flick{0%,100%{opacity:1}47%{opacity:.86}48%{opacity:1}83%{opacity:.93}}
+  .ab{text-shadow:2px 0 rgba(255,79,216,.55),-2px 0 rgba(88,196,221,.55)}
+  button{font:inherit;cursor:pointer;background:none;color:var(--y);border:2px solid var(--y);padding:10px 18px;letter-spacing:.2em;
+    box-shadow:4px 4px 0 rgba(255,216,77,.25)}
+  button:hover{background:var(--y);color:var(--bg)}
+  button.ghost{color:var(--dim);border-color:#2a2840;box-shadow:none}
+
+  /* ---------- intro ---------- */
+  #intro{position:fixed;inset:0;display:grid;place-items:center;z-index:5;text-align:center}
+  #intro .t{font-size:clamp(28px,6vw,64px);color:var(--y);letter-spacing:.18em}
+  #intro .s{color:var(--dim);margin:10px 0 30px;letter-spacing:.3em;font-size:12px}
+  #pp{width:128px;height:128px;image-rendering:pixelated;margin:0 auto 22px;display:block}
+  #intro .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  #pre{position:fixed;inset:0;display:none;place-items:center;z-index:6;color:var(--b);font-size:clamp(14px,2.2vw,22px);
+    font-weight:400;letter-spacing:.06em;text-align:center;padding:0 10vw;opacity:0;transition:opacity 1.2s}
+
+  /* ---------- crawl ---------- */
+  #crawlWrap{position:fixed;inset:0;perspective:320px;overflow:hidden;z-index:4;display:none;
+    -webkit-mask-image:linear-gradient(to top,#000 40%,transparent 92%);mask-image:linear-gradient(to top,#000 40%,transparent 92%)}
+  #crawl{position:absolute;left:50%;width:min(680px,88vw);transform-origin:50% 100%;
+    transform:translateX(-50%) rotateX(28deg);bottom:-40vh;color:var(--y);text-align:justify;font-size:clamp(18px,2.6vw,30px);line-height:1.45}
+  #crawl h3{text-align:center;font-size:.7em;letter-spacing:.3em;margin-bottom:.3em}
+  #crawl h2{text-align:center;font-size:1.5em;letter-spacing:.12em;margin-bottom:1.1em}
+  #crawl p{margin-bottom:1.1em}
+  .skip{position:fixed;right:22px;bottom:22px;z-index:20;display:none}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;z-index:8;overflow:auto;padding:28px clamp(14px,3vw,40px) 60px;display:none;opacity:0;transition:opacity 1s}
+  .top{display:flex;align-items:center;gap:18px;margin-bottom:22px;flex-wrap:wrap}
+  .top h1{font-size:clamp(20px,3vw,34px);color:var(--y);letter-spacing:.16em}
+  .top .sub{color:var(--dim);font-size:11px;letter-spacing:.25em}
+  .top .sp{flex:1}
+  #pp2{width:64px;height:64px;image-rendering:pixelated}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+  .panel{background:rgba(8,7,20,.82);border:2px solid #23213a;padding:16px 16px 14px;position:relative;box-shadow:6px 6px 0 rgba(88,196,221,.07)}
+  .panel h4{font-size:11px;letter-spacing:.3em;color:var(--b);margin-bottom:12px;display:flex;justify-content:space-between}
+  .panel h4 i{font-style:normal;color:var(--dim)}
+  .big{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:12px}
+  .big div b{display:block;font-size:30px;color:var(--y);line-height:1.1}
+  .big div span{color:var(--dim);font-size:10px;letter-spacing:.2em}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  td{padding:3px 0;vertical-align:top}
+  td:last-child{text-align:right;color:var(--y)}
+  td.d{color:var(--dim);width:58px}
+  .bar{height:8px;background:#1b1930;margin-top:3px;position:relative}
+  .bar i{position:absolute;inset:0 auto 0 0;background:var(--b)}
+  .eq{font-family:Georgia,serif;font-weight:400;font-style:italic;font-size:16px;color:var(--ink);letter-spacing:0}
+  .eq small{display:block;font:400 11px ui-monospace,monospace;color:var(--dim);font-style:normal;margin:2px 0 10px;letter-spacing:.02em}
+  #live iframe{width:100%;aspect-ratio:16/9;border:2px solid #23213a;background:#000;display:block;margin-bottom:10px}
+  .tog{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .tog button{padding:5px 9px;font-size:11px;box-shadow:none;letter-spacing:.1em}
+  .tog button.on{background:var(--y);color:var(--bg)}
+  #viz{width:100%;height:90px;image-rendering:pixelated;display:block}
+  .note{color:var(--dim);font-size:10.5px;font-weight:400;margin-top:8px;letter-spacing:.02em}
+  a{color:var(--b)}
+</style>
+</head>
+<body>
+<canvas id="px" width="320" height="180"></canvas>
+<div class="crt"></div>
+
+<div id="intro">
+  <div>
+    <canvas id="pp" width="64" height="64"></canvas>
+    <div class="t ab">PLUTO // STATS</div>
+    <div class="s">THE MAKING OF A DWARF PLANET · BUILD TELEMETRY</div>
+    <div class="row"><button id="go">▶ ENGAGE · SOUND ON</button><button class="ghost" id="quiet">SKIP TO STATS</button></div>
+  </div>
+</div>
+<div id="pre">Ten minutes of build time ago, in a terminal not so far away…</div>
+
+<div id="crawlWrap"><div id="crawl">
+  <h3>EPISODE 134340</h3>
+  <h2>THE DWARF THAT STAYED COOL</h2>
+  <p>The year is 2006. In Prague, the International Astronomical Union votes three questions into law. Pluto answers two of them. Overnight, the ninth planet becomes a dwarf.</p>
+  <p>Twenty years later, in Gent, a lone founder and his agent swarm — SISYPHUS the builder, JESTER the poet, CRITIC the reviewer — answer with a single weapon: one WebGL shader and zero dependencies.</p>
+  <p>Their mission: prove that a dwarf can still be the coolest thing in the solar system, and measure every millisecond it takes…</p>
+</div></div>
+<button class="skip ghost" id="skip">SKIP ▸▸</button>
+
+<div id="hud">
+  <div class="top">
+    <canvas id="pp2" width="48" height="48"></canvas>
+    <div><h1 class="ab">PLUTO // STATS</h1><div class="sub">TECH STACK · BUILD TIME · LOAD TIME · YOUR GPU, LIVE</div></div>
+    <div class="sp"></div>
+    <button class="ghost" id="mute">♪ SOUND: OFF</button>
+    <a href="deep.html"><button class="ghost">DEEP DIVE →</button></a>
+  </div>
+
+  <div class="grid">
+    <!-- BUILD -->
+    <div class="panel"><h4>BUILD LOG <i>REAL TIMESTAMPS · CET</i></h4>
+      <div class="big" id="bigBuild"></div>
+      <table id="log"></table>
+      <div class="note">Ideation = Gabriel's prompts. Build = everything between prompt and tested file. File times are from the filesystem.</div>
+    </div>
+
+    <!-- LIVE -->
+    <div class="panel" id="live"><h4>LIVE · YOUR MACHINE <i id="liveState">WAITING…</i></h4>
+      <iframe id="fr" src="deep.html?embed&ch=0" title="Pluto shader, live"></iframe>
+      <div class="tog" id="tog">
+        <button data-q="?embed&ch=0" class="on">FULL RES</button>
+        <button data-q="?embed&ch=0&pixel">PIXEL MODE</button>
+        <button data-q="?embed&ch=1">WALTZ</button>
+        <button data-q="?embed&ch=2">3:2</button>
+      </div>
+      <table id="liveT"></table>
+      <div class="note" id="baseNote"></div>
+    </div>
+
+    <!-- STACK -->
+    <div class="panel"><h4>TECH STACK <i>0 DEPENDENCIES</i></h4>
+      <table id="stack"></table>
+      <div style="height:12px"></div>
+      <h4>LINES IN deep.html <i>BY LANGUAGE</i></h4>
+      <div id="loc"></div>
+    </div>
+
+    <!-- COST -->
+    <div class="panel"><h4>COST PER PIXEL <i>COUNTED FROM THE SHADER</i></h4>
+      <table id="cost"></table>
+      <div style="height:12px"></div>
+      <h4>JS BENCH <i>KEPLER, RIGHT NOW</i></h4>
+      <div class="big" id="bench"><div><b>…</b><span>SOLVES / SECOND</span></div></div>
+      <div class="note">Solves E − e·sin E = M with 8 Newton steps for Pluto's eccentricity (e = 0.2488), timed in your browser.</div>
+    </div>
+
+    <!-- MATH -->
+    <div class="panel"><h4>THE MATH <i>WHAT RUNS EVERY FRAME</i></h4>
+      <div class="eq">t = −b ± √(b² − c)<small>ray–sphere hit · Pluto, Charon, the haze, the eclipse shadow</small></div>
+      <div class="eq">f(p) = Σ 0.5ⁱ · noise(2.03ⁱ p),  i = 0…5<small>fractal Brownian motion · tholins, Cthulhu Macula, bump map</small></div>
+      <div class="eq">sdHeart(lon, lat) &lt; 0<small>signed-distance heart (Inigo Quilez) on spherical coords · Tombaugh Regio</small></div>
+      <div class="eq">d = a · m<sub>C</sub> ⁄ (m<sub>P</sub> + m<sub>C</sub>) ≈ 2,100 km<small>barycenter · outside Pluto's 1,188 km radius</small></div>
+      <div class="eq">E − e sin E = M<small>Kepler's equation · Pluto vs Neptune, 3 : 2</small></div>
+      <div class="eq">μ = M ⁄ m<sub>zone</sub><small>Soter's discriminant · Pluto 0.077, Earth 1.7 × 10⁶</small></div>
+      <div class="eq">c′ = (1 − e<sup>−1.6c</sup>)<sup>1/2.2</sup><small>exposure tone-map + gamma</small></div>
+    </div>
+
+    <!-- AUDIO -->
+    <div class="panel"><h4>SOUNDTRACK <i>SYNTHESISED LIVE · WEB AUDIO</i></h4>
+      <canvas id="viz" width="160" height="45"></canvas>
+      <table id="aud"></table>
+      <div class="note">No audio files. Every note is generated in your browser from oscillators, a filter and a delay line.</div>
+    </div>
+  </div>
+</div>
+
+<button class="skip" id="replay" style="display:none">↺ REPLAY INTRO</button>
+
+<script>
+const DATA = {"build": [{"t": "22:43:00", "who": "G", "e": "PR for Ludwig \u00b7 Pluto \u00b7 zip + skills \u00b7 use Codex", "k": "p1"}, {"t": "22:44:30", "who": "C", "e": "pluto.txt \u2014 poem in the voice of mars.txt", "k": ""}, {"t": "22:45:08", "who": "C", "e": "index.html \u2014 Pluto + Charon + crow unzip", "k": ""}, {"t": "22:45:19", "who": "C", "e": "AGENTS.md \u00b7 TASKS.md \u00b7 personas \u00b7 skill", "k": ""}, {"t": "22:45:40", "who": "C", "e": "headless render test \u00b7 0 errors", "k": ""}, {"t": "22:47:00", "who": "G", "e": "crazier \u00b7 3Blue1Brown \u00b7 cube level \u00b7 AI brain", "k": ""}, {"t": "22:48:00", "who": "C", "e": "3:2 resonance simulated (Kepler, 200k steps)", "k": ""}, {"t": "22:52:38", "who": "C", "e": "deep.html \u2014 WebGL2 shader + 5 chapters", "k": ""}, {"t": "22:53:30", "who": "C", "e": "5 chapters rendered + fixed \u00b7 zip", "k": "deep-done"}, {"t": "00:33:00", "who": "G", "e": "stats page \u00b7 build time \u00b7 load time", "k": ""}, {"t": "00:34:00", "who": "G", "e": "half Star Wars \u00b7 trippy pixels \u00b7 multimedia final boss", "k": ""}, {"t": "00:34:30", "who": "G", "e": "gekke multi media final boss", "k": ""}, {"t": "00:35:30", "who": "C", "e": "deep.html instrumented \u00b7 pixel mode \u00b7 no-GPU baseline", "k": ""}, {"t": "00:37:20", "who": "C", "e": "stats.html \u2014 crawl \u00b7 hyperspace \u00b7 synth \u00b7 HUD", "k": ""}], "sizes": {"pluto.txt": 426, "pluto/pluto.crow": 280, "pluto/index.html": 8590, "pluto/deep.html": 25161, "AGENTS.md": 980, "TASKS.md": 1581}, "loc": {"glsl": 98, "js": 236, "css": 19, "sizes": {"pluto.txt": 426, "pluto/pluto.crow": 280, "pluto/index.html": 8590, "pluto/deep.html": 25161, "AGENTS.md": 980, "TASKS.md": 1581}}, "baseline": {"full": {"t0": 46.599999999998545, "compileMs": 11.400000000001455, "firstFrameMs": 137.89999999999418, "fps": 11, "frameMs": 90.9090909090909, "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)", "w": 1280, "h": 720, "pixel": false, "chapter": 0}, "pixel": {"t0": 16.19999999999709, "compileMs": 0.8000000000029104, "firstFrameMs": 63.299999999995634, "fps": 60.00393468424157, "frameMs": 16.665573770491807, "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)", "w": 205, "h": 115, "pixel": true, "chapter": 0}}, "statsMin": 4};
+
+/* ================= PIXEL PLUTO (software-rendered, dithered) ================= */
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>v/16-.5);
+function sdHeart(x,y){x=Math.abs(x);if(y+x>1)return Math.hypot(x-.25,y-.75)-Math.SQRT2/4;
+  const a=Math.hypot(x,y-1),m=.5*Math.max(x+y,0),b=Math.hypot(x-m,y-m);return Math.min(a,b)*Math.sign(x-y)}
+function pixelPluto(cv,t){
+  const g=cv.getContext('2d'),N=cv.width,img=g.createImageData(N,N),d=img.data,R=N/2-1;
+  const L=[-.6,.35,.72],shift=(t*.00004)%1;
+  // trippy palette: cycles slowly through a pluto-ish ramp + neon
+  const pal=[[12,8,26],[60,30,40],[120,70,55],[190,135,95],[240,220,190],[255,79,216],[88,196,221]];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const dx=(x+.5-N/2)/R,dy=(y+.5-N/2)/R,r2=dx*dx+dy*dy,i=(y*N+x)*4;
+    if(r2>1){d[i+3]=0;continue}
+    const nz=Math.sqrt(1-r2),nx=dx,ny=-dy;
+    const rot=t*.0004,lon=Math.atan2(nx,nz)+rot,lat=Math.asin(ny);
+    const wl=((lon+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+    const hd=sdHeart(wl*1.3,(lat+.45)*1.3);
+    let v=Math.max(0,nx*L[0]+ny*L[1]+nz*L[2])*.9+.1;
+    v=hd<0?v*1.15:v*.7*(.8+.2*Math.sin(lon*7+lat*5));
+    v+=BAYER[(y&3)*4+(x&3)]*.22;
+    let k=Math.max(0,Math.min(4,Math.floor(v*4.4)));
+    if(hd<0&&k>=3)k=4;
+    let c=pal[k];
+    // edge glow: haze ring in neon, palette-cycled
+    if(r2>.86){c=pal[5+Math.floor((shift*2+x*.02)%2)];}
+    d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255;
+  }
+  g.putImageData(img,0,0);
+}
+
+/* ================= PIXEL STARFIELD + HYPERSPACE ================= */
+const px=document.getElementById('px'),P=px.getContext('2d');
+const S=Array.from({length:420},()=>({x:Math.random()*2-1,y:Math.random()*2-1,z:Math.random()}));
+let warp=0,warpTarget=0;
+function stars(t){
+  warp+=(warpTarget-warp)*.04;
+  const sp=.0012+warp*.05;
+  P.fillStyle=`rgba(4,3,10,${.9-warp*.75})`;P.fillRect(0,0,320,180);
+  for(const s of S){
+    const pz=s.z;s.z-=sp;if(s.z<=.01){s.x=Math.random()*2-1;s.y=Math.random()*2-1;s.z=1}
+    const k=110,x=160+s.x/s.z*k,y=90+s.y/s.z*k*.9,x0=160+s.x/pz*k,y0=90+s.y/pz*k*.9;
+    const b=Math.min(1,(1-s.z)*1.4);
+    if(warp>.08){P.strokeStyle=`rgba(${170+85*b},${200+55*b},255,${b})`;P.beginPath();P.moveTo(x0|0,y0|0);P.lineTo(x|0,y|0);P.stroke()}
+    else{P.fillStyle=`rgba(255,255,255,${b})`;P.fillRect(x|0,y|0,b>.8?2:1,b>.8?2:1)}
+  }
+  // pixel nebula bands, palette-cycled
+  if(warp<.3){for(let i=0;i<3;i++){P.fillStyle=`hsla(${(t*.01+i*90)%360},90%,60%,.025)`;P.fillRect(0,(t*.01+i*60)%180|0,320,6)}}
+}
+
+/* ================= SOUND (all synthesised) ================= */
+let AC,master,analyser,muted=true,audioStarted=false,notes=0;
+function startAudio(){
+  if(audioStarted)return;audioStarted=true;
+  AC=new (window.AudioContext||window.webkitAudioContext)();
+  master=AC.createGain();master.gain.value=0;analyser=AC.createAnalyser();analyser.fftSize=256;
+  master.connect(analyser);analyser.connect(AC.destination);
+  master.gain.linearRampToValueAtTime(.2,AC.currentTime+3);muted=false;updMute();
+  // pad: D minor, detuned saws through a slow-breathing low-pass
+  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;lp.Q.value=6;
+  const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=.07;lg.gain.value=300;lfo.connect(lg);lg.connect(lp.frequency);lfo.start();
+  const pg=AC.createGain();pg.gain.value=.07;lp.connect(pg);pg.connect(master);
+  [73.42,110,174.61,220].forEach(f=>[-7,7].forEach(dt=>{const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=dt;o.connect(lp);o.start()}));
+  // delay for the arp
+  const dl=AC.createDelay();dl.delayTime.value=.375;const fb=AC.createGain();fb.gain.value=.42;dl.connect(fb);fb.connect(dl);dl.connect(master);
+  const scale=[587.33,698.46,783.99,880,1046.5,1174.66];
+  let step=0;
+  setInterval(()=>{
+    const t=AC.currentTime;step++;
+    if(step%8===0){ // sub thump
+      const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(38,t+.35);
+      g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);o.connect(g);g.connect(master);o.start(t);o.stop(t+.7);}
+    if(Math.random()<.55){ // pixel pluck
+      const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=scale[Math.floor(Math.random()*scale.length)]*(Math.random()<.2?.5:1);
+      g.gain.setValueAtTime(.05,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(master);g.connect(dl);o.start(t);o.stop(t+.2);notes++;}
+  },250);
+}
+function riser(){
+  if(!AC)return;const t=AC.currentTime,len=2.6,buf=AC.createBuffer(1,AC.sampleRate*len,AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const src=AC.createBufferSource();src.buffer=buf;const bp=AC.createBiquadFilter();bp.type='bandpass';bp.Q.value=4;
+  bp.frequency.setValueAtTime(200,t);bp.frequency.exponentialRampToValueAtTime(5000,t+len);
+  const g=AC.createGain();g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.35,t+len*.9);g.gain.exponentialRampToValueAtTime(.001,t+len);
+  src.connect(bp);bp.connect(g);g.connect(master);src.start(t);
+}
+function updMute(){document.getElementById('mute').textContent=muted?'♪ SOUND: OFF':'♪ SOUND: ON'}
+document.getElementById('mute').onclick=()=>{
+  if(!audioStarted){startAudio();return}
+  muted=!muted;master.gain.cancelScheduledValues(AC.currentTime);master.gain.linearRampToValueAtTime(muted?0:.2,AC.currentTime+.3);updMute()};
+const viz=document.getElementById('viz'),V=viz.getContext('2d');
+function drawViz(t){
+  V.fillStyle='#04030a';V.fillRect(0,0,160,45);
+  const n=40,arr=new Uint8Array(analyser?analyser.frequencyBinCount:128);if(analyser)analyser.getByteFrequencyData(arr);
+  for(let i=0;i<n;i++){const v=analyser?arr[Math.floor(i*1.6)]/255:(.15+.1*Math.sin(t*.003+i*.5));const h=Math.round(v*40/2)*2;
+    for(let y=0;y<h;y+=2){V.fillStyle=y>30?'#ff4fd8':y>18?'#FFD84D':'#58C4DD';V.fillRect(i*4,43-y,3,1)}}
+}
+
+/* ================= SEQUENCE ================= */
+const $=id=>document.getElementById(id);
+let phase='intro',timers=[];
+function later(ms,f){timers.push(setTimeout(f,ms))}
+function engage(withSound){
+  if(withSound)startAudio();
+  $('intro').style.display='none';$('skip').style.display='block';phase='pre';
+  const pre=$('pre');pre.style.display='grid';requestAnimationFrame(()=>pre.style.opacity=1);
+  later(3200,()=>{pre.style.opacity=0});
+  later(4200,()=>{pre.style.display='none';warpTarget=1;riser();phase='warp'});
+  later(6800,()=>{warpTarget=0;startCrawl()});
+}
+let crawlStart=0;
+function startCrawl(){phase='crawl';$('crawlWrap').style.display='block';crawlStart=performance.now()}
+function showHud(){
+  timers.forEach(clearTimeout);timers=[];phase='hud';warpTarget=0;
+  ['intro','pre','crawlWrap','skip'].forEach(i=>$(i).style.display='none');
+  const h=$('hud');h.style.display='block';requestAnimationFrame(()=>h.style.opacity=1);
+  $('replay').style.display='block';
+  runBench();
+}
+$('go').onclick=()=>engage(true);
+$('quiet').onclick=showHud;
+$('skip').onclick=showHud;
+$('replay').onclick=()=>{$('hud').style.display='none';$('hud').style.opacity=0;$('replay').style.display='none';$('crawl').style.bottom='-40vh';engage(false)};
+
+/* ================= HUD DATA ================= */
+const fmt=(n,d=0)=>n==null?'—':Number(n).toLocaleString('en',{maximumFractionDigits:d,minimumFractionDigits:d});
+// build log
+const B=DATA.build, mins=(a,b)=>(new Date('2026-01-01T'+b)-new Date('2026-01-01T'+a))/60000;
+$('bigBuild').innerHTML=[
+  [Math.round(mins(B[0].t,B.find(e=>e.k==='deep-done').t)),'MIN · PAGES 1 + 2'],
+  [B.filter(e=>e.who==='G').length,'PROMPTS'],
+  [Object.keys(DATA.sizes).length+3,'FILES SHIPPED'],
+  [DATA.statsMin,'MIN · THIS PAGE']
+].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('');
+$('log').innerHTML=B.map(e=>`<tr><td class="d">${e.t.slice(0,5)}</td><td style="color:${e.who==='G'?'var(--p)':'var(--ink)'}">${e.who==='G'?'▸ GABRIEL':'  '} ${e.e}</td><td></td></tr>`).join('');
+// stack
+const KB=b=>(b/1024).toFixed(1)+' KB';
+const tot=Object.values(DATA.sizes).reduce((a,b)=>a+b,0);
+$('stack').innerHTML=[
+  ['Rendering','WebGL2 · GLSL ES 3.00'],['Overlay','Canvas 2D'],['Pixels','software raster + Bayer dither'],
+  ['Sound','Web Audio API, synthesised'],['Framework','none · vanilla JS'],['Dependencies','0'],['Network requests','0 after load'],
+  ['Build step','none · open the file'],
+  ...Object.entries(DATA.sizes).map(([f,b])=>[f,KB(b)]),['TOTAL (pre-stats)',KB(tot)]
+].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+const L=DATA.loc,lt=L.glsl+L.js+L.css;
+$('loc').innerHTML=[['GLSL',L.glsl,'var(--p)'],['JavaScript',L.js,'var(--y)'],['CSS',L.css,'var(--b)']].map(([n,v,c])=>
+  `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between"><span>${n}</span><span style="color:${c}">${v}</span></div><div class="bar"><i style="width:${v/lt*100}%;background:${c}"></i></div></div>`).join('');
+// cost per pixel
+$('cost').innerHTML=[
+  ['Pluto pixel','49 noise · ~392 hashes'],['  albedo (4 × FBM + cells)','25 noise'],['  bump map (4 × FBM)','24 noise'],
+  ['Charon pixel','30 noise'],['Sky pixel','2 hashes + 6 noise'],['FBM octaves','6'],['Newton steps / Kepler solve','8'],
+].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+// baseline
+const bl=DATA.baseline;
+$('baseNote').innerHTML=`Baseline, measured on a server with <b style="color:var(--y)">no graphics card</b> (llvmpipe, CPU rendering) at 1280×720: full res ${fmt(bl.full.fps)} fps, first frame ${fmt(bl.full.firstFrameMs)} ms · pixel mode ${fmt(bl.pixel.fps)} fps. Throughput = pixels shaded per second, so different window sizes compare fairly. Any real GPU should beat this.`;
+// live
+let liveLast=null;
+addEventListener('message',e=>{if(!e.data||e.data.type!=='pluto-stats')return;liveLast=e.data;renderLive()});
+function renderLive(){
+  const s=liveLast;if(!s)return;$('liveState').textContent='● RECEIVING';$('liveState').style.color='var(--g)';
+  const mp=s.w*s.h*s.fps/1e6, blmp=s.pixel?bl.pixel.w*bl.pixel.h*bl.pixel.fps/1e6:bl.full.w*bl.full.h*bl.full.fps/1e6, vs=mp/blmp;
+  $('liveT').innerHTML=[
+    ['GPU',`<span style="font-size:10px">${(s.gpu||'').slice(0,52)}</span>`],
+    ['Shader compile + link',fmt(s.compileMs,1)+' ms'],
+    ['First frame (incl. load)',fmt(s.firstFrameMs,0)+' ms'],
+    ['Frame rate',fmt(s.fps,0)+' fps'],['Frame time',fmt(s.frameMs,1)+' ms'],
+    ['Shader resolution',`${s.w} × ${s.h}${s.pixel?' (pixel)':''}`],
+    ['Pixels shaded / second',fmt(mp,1)+' M'],
+    ['Throughput vs no-GPU baseline',s.fps>=57?`<span style="color:var(--g)">≥ ${fmt(vs,1)}× · capped by refresh</span>`:`<span style="color:${vs>=1?'var(--g)':'var(--r)'}">${fmt(vs,1)}×</span>`]
+  ].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+}
+document.querySelectorAll('#tog button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tog button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  $('fr').src='deep.html'+b.dataset.q;$('liveState').textContent='LOADING…';$('liveState').style.color='';
+});
+// bench
+function runBench(){
+  const e=.2488;let sink=0,n=0;const t0=performance.now();
+  while(performance.now()-t0<250){for(let k=0;k<2000;k++){const M=(n++%6283)/1000;let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));sink+=E}}
+  const rate=n/((performance.now()-t0)/1000);
+  $('bench').innerHTML=`<div><b>${fmt(rate/1e6,1)} M</b><span>SOLVES / SECOND</span></div><div><b>${fmt(rate/60/1e3,0)} k</b><span>PER 60 FPS FRAME</span></div>`;
+  window.__sink=sink;
+}
+// audio panel
+function renderAud(){
+  $('aud').innerHTML=[['State',audioStarted?(muted?'muted':'playing'):'off — press SOUND'],['Pad','D minor · 8 detuned saws'],
+    ['Filter','low-pass, 0.07 Hz LFO'],['Arp','D minor pentatonic · square plucks'],['Plucks played',fmt(notes)],['Sample rate',AC?fmt(AC.sampleRate)+' Hz':'—']]
+    .map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+}
+
+/* ================= LOOP ================= */
+function loop(t){
+  stars(t);
+  if(phase==='intro')pixelPluto($('pp'),t);
+  if(phase==='hud'){pixelPluto($('pp2'),t);drawViz(t);if(Math.floor(t/500)!==loop.k){loop.k=Math.floor(t/500);renderAud()}}
+  if(phase==='crawl'){const k=(performance.now()-crawlStart)/1000;$('crawl').style.bottom=(-40+k*4.2)+'vh';if(k>34)showHud()}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

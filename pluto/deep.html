@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pluto, deeper — five chapters</title>
+<style>
+  :root{--blue:#58C4DD;--yellow:#FFD84D;--orange:#E8A15A;--ink:#ECE8E1;--dim:#8C8780;--bg:#0b0b0f}
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.5 Georgia,"Iowan Old Style",serif}
+  canvas{position:fixed;inset:0;width:100%;height:100%}
+  #gl{z-index:0} #ov{z-index:1;pointer-events:none}
+  nav{position:fixed;top:22px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:3;font:12px ui-monospace,Menlo,monospace}
+  nav button{background:rgba(11,11,15,.6);border:1px solid #2a2a30;color:var(--dim);padding:6px 11px;border-radius:20px;cursor:pointer;font:inherit;letter-spacing:.04em}
+  nav button.on{color:var(--bg);background:var(--blue);border-color:var(--blue)}
+  .story{position:fixed;left:4vw;bottom:6vh;max-width:min(520px,90vw);z-index:3;text-shadow:0 1px 12px #000}
+  .story .k{font:12px ui-monospace,monospace;color:var(--blue);letter-spacing:.25em;text-transform:uppercase}
+  .story h2{font-weight:400;font-size:34px;margin:6px 0 10px;font-style:italic}
+  .story p{color:#cfcac2;font-size:16px}
+  .story b{color:var(--yellow);font-weight:400}
+  .hint{position:fixed;right:3vw;bottom:3vh;color:var(--dim);font:11px ui-monospace,monospace;z-index:3}
+  body.embed nav,body.embed .story,body.embed .hint,body.embed .back{display:none}
+  .back{position:fixed;left:3vw;top:24px;color:var(--dim);font:12px ui-monospace,monospace;z-index:3;text-decoration:none}
+  .back:hover{color:var(--blue)}
+  #err{position:fixed;inset:0;display:none;place-items:center;z-index:9;color:var(--dim);font:14px ui-monospace,monospace}
+  @media(max-width:760px){nav{top:auto;bottom:16px;flex-wrap:wrap;justify-content:center;width:94vw}.story{bottom:90px}.story h2{font-size:26px}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+<a class="back" href="index.html">← pluto</a>
+<nav id="nav"></nav>
+<div class="story"><div class="k" id="sk"></div><h2 id="sh"></h2><p id="sp"></p></div>
+<div class="hint">← → or click · drag to orbit · P = pixels · <a href="stats.html" style="color:#FFD84D">stats</a></div>
+<div id="err">WebGL2 not available — open in a recent Chrome, Safari or Firefox.</div>
+
+<script>
+/* =====================================================================
+   PLUTO, DEEPER
+   Layer 1  WebGL2 fragment shader: analytic ray–sphere + FBM surface,
+            Tombaugh Regio as a heart SDF in lon/lat, backlit haze,
+            Charon, true-scale barycenter, starfield.
+   Layer 2  Canvas2D: 3:2 resonance (live Kepler solve), Soter's
+            planetary discriminant (log scale), crow-code brain.
+   ===================================================================== */
+
+const CH = [
+  {k:"I · the heart", h:"A heart of nitrogen ice",
+   p:"The bright lobe is <b>Tombaugh Regio</b>. Its left half, Sputnik Planitia, is a basin of frozen nitrogen that slowly churns like a lava lamp. It always faces away from Charon."},
+  {k:"II · the waltz", h:"Dancing around nothing",
+   p:"Now to scale. Charon is so heavy that the pair orbit a point <b>~2,100 km from Pluto's centre — about 900 km above its surface</b>. The ✕ is that point: empty space. Both are tidally locked, every 6.4 days."},
+  {k:"III · 3 : 2", h:"Crossing Neptune, never meeting it",
+   p:"Pluto dips inside Neptune's orbit, yet they never collide: for every <b>3</b> laps of Neptune, Pluto does exactly <b>2</b>. Neptune always passes when Pluto is far away. Watch the counters."},
+  {k:"IV · not a planet", h:"Demoted, by the numbers",
+   p:"In 2006 the IAU asked three questions. Pluto passes two. The third — <i>has it cleared its orbit?</i> — is measured by Soter's discriminant μ: the body's mass over everything else sharing its lane. Look at the gap."},
+  {k:"V · the brain", h:"Zip once, unzip personally",
+   p:"The same facts, compressed into <b>crow code</b> for agents, then unfolded by three personalities. One packet, three voices, no fact lost. This is how my agent swarm talks."}
+];
+
+/* ----------------------------- GL setup ----------------------------- */
+const Q=new URLSearchParams(location.search);
+const STATS={t0:performance.now(),compileMs:null,firstFrameMs:null,fps:0,frameMs:0,gpu:'unknown',w:0,h:0,pixel:Q.has('pixel')};
+let PIX=Q.has('pixel');
+const gl = document.getElementById('gl').getContext('webgl2',{antialias:false,premultipliedAlpha:false,preserveDrawingBuffer:false});
+if(gl){const d=gl.getExtension('WEBGL_debug_renderer_info');STATS.gpu=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}
+if(!gl){document.getElementById('err').style.display='grid';}
+
+const VS=`#version 300 es
+in vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+
+const FS=`#version 300 es
+precision highp float;
+uniform vec2 uRes;uniform float uTime;
+uniform vec3 uRo,uTa,uP,uC,uAway;
+uniform float uDim,uRings;
+out vec4 o;
+
+float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*noise(p);p=p*2.03+1.7;a*=.5;}return s;}
+float dot2(vec2 v){return dot(v,v);}
+float sdHeart(vec2 p){p.x=abs(p.x);
+ if(p.y+p.x>1.)return sqrt(dot2(p-vec2(.25,.75)))-sqrt(2.)/4.;
+ return sqrt(min(dot2(p-vec2(0,1)),dot2(p-.5*max(p.x+p.y,0.))))*sign(p.x-p.y);}
+vec2 iSph(vec3 ro,vec3 rd,vec3 c,float r){vec3 oc=ro-c;float b=dot(oc,rd);float h=b*b-dot(oc,oc)+r*r;
+ if(h<0.)return vec2(-1.);h=sqrt(h);return vec2(-b-h,-b+h);}
+
+const vec3 L=normalize(vec3(-.9,.35,.55));   // the far, dim Sun
+
+// Pluto albedo in its own frame (+z = anti-Charon hemisphere)
+vec3 plutoAlbedo(vec3 n,out float heart){
+ float lon=atan(n.x,n.z),lat=asin(clamp(n.y,-1.,1.));
+ float f=fbm(n*3.),f2=fbm(n*9.+4.);
+ vec2 hp=vec2(lon*1.3,(lat+.45)*1.3)+(vec2(fbm(n*5.),fbm(n*5.+9.))-.5)*.22;
+ hp.x+=.08; // the heart is slightly lopsided, like the real one
+ float hd=sdHeart(hp);
+ heart=smoothstep(.03,-.03,hd);
+ vec3 thol=mix(vec3(.36,.21,.13),vec3(.74,.57,.42),f);
+ float cth=exp(-pow((lon+1.75)/.85,2.))*exp(-pow((lat+.12)/.24,2.));      // Cthulhu Macula
+ thol=mix(thol,vec3(.17,.075,.05),clamp(cth*1.6*smoothstep(.25,.6,f2+.15),0.,1.));
+ thol=mix(thol,vec3(.84,.76,.66),smoothstep(.95,1.3,abs(lat)+f*.35));      // bright poles
+ float cell=abs(noise(n*26.)-.5);                                           // convection cells
+ vec3 ice=vec3(.95,.92,.86)*(.9+.1*smoothstep(0.,.07,cell));
+ ice=mix(ice,vec3(.98,.93,.85),smoothstep(0.,.3,hp.x)*.5);
+ return mix(thol,ice,heart);
+}
+vec3 charonAlbedo(vec3 n){
+ float lat=asin(clamp(n.y,-1.,1.)),f=fbm(n*4.+2.);
+ vec3 c=mix(vec3(.32,.31,.30),vec3(.62,.60,.57),f);
+ return mix(c,vec3(.42,.17,.11),smoothstep(.95,1.25,lat+f*.3));            // Mordor Macula
+}
+vec3 stars(vec3 rd){
+ vec3 q=rd*720.;float h=hash(floor(q));float s=step(.9965,h)*pow(hash(floor(q)+3.1),3.)*2.2;
+ float mw=fbm(rd*2.5)*smoothstep(.6,0.,abs(rd.y+.2*rd.x));
+ return vec3(s)*vec3(.9,.95,1.)+vec3(.010,.013,.022)*mw;
+}
+
+void main(){
+ vec2 uv=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec3 ww=normalize(uTa-uRo),uu=normalize(cross(ww,vec3(0,1,0))),vv=cross(uu,ww);
+ vec3 rd=normalize(uv.x*uu+uv.y*vv+1.6*ww),ro=uRo;
+ vec3 col=stars(rd);
+ float tHit=1e9;
+
+ // orbit lines + barycenter, true scale
+ if(uRings>.001&&abs(rd.y)>1e-4){
+  float t=-ro.y/rd.y;
+  if(t>0.){vec3 p=ro+rd*t;float r=length(p.xz),w=.0016*t;
+   float l=exp(-abs(r-1.78)/w)*.6+exp(-abs(r-16.5+1.78)/w)*.45;
+   col+=uRings*l*vec3(.35,.77,.87);}
+ }
+ // Pluto
+ vec2 hP=iSph(ro,rd,uP,1.);
+ if(hP.x>0.){tHit=hP.x;vec3 p=ro+rd*hP.x,n=normalize(p-uP);
+  vec3 Z=uAway,X=normalize(cross(vec3(0,1,0),Z)),Y=cross(Z,X);
+  vec3 bn=vec3(dot(n,X),dot(n,Y),dot(n,Z));
+  float heart;vec3 alb=plutoAlbedo(bn,heart);
+  // bump from FBM gradient (the heart is smooth, the rest is rugged)
+  float e=.01,h0=fbm(bn*14.);vec3 g=vec3(fbm((bn+vec3(e,0,0))*14.)-h0,fbm((bn+vec3(0,e,0))*14.)-h0,fbm((bn+vec3(0,0,e))*14.)-h0)/e;
+  vec3 gw=g.x*X+g.y*Y+g.z*Z;n=normalize(n-gw*.035*(1.-heart));
+  float dif=clamp(dot(n,L)*.85+.15,0.,1.);dif*=smoothstep(-.05,.25,dot(normalize(p-uP),L));
+  // eclipse by Charon
+  vec2 sh=iSph(p+n*.01,L,uC,.51);if(sh.x>0.)dif*=.15;
+  float spec=pow(max(dot(reflect(-L,n),-rd),0.),24.)*heart*.25;
+  col=alb*dif*1.25+spec+alb*.02;
+ }
+ // Charon (R = 606 / 1188 Pluto radii)
+ vec2 hC=iSph(ro,rd,uC,.51);
+ if(hC.x>0.&&hC.x<tHit){tHit=hC.x;vec3 p=ro+rd*hC.x,n=normalize(p-uC);
+  float e=.01,h0=fbm(n*10.);vec3 g=vec3(fbm((n+vec3(e,0,0))*10.)-h0,fbm((n+vec3(0,e,0))*10.)-h0,fbm((n+vec3(0,0,e))*10.)-h0)/e;
+  vec3 nn=normalize(n-g*.04);
+  float dif=clamp(dot(nn,L)*.85+.15,0.,1.)*smoothstep(-.05,.25,dot(n,L));
+  col=charonAlbedo(n)*dif*1.2;
+ }
+ // Pluto's layered blue haze — strongest when backlit
+ {vec3 oc=uP-ro;float tc=dot(oc,rd);
+  if(tc>0.&&tc<tHit+2.){float d=length(oc-rd*tc);
+   if(d>.995){float hgt=d-1.;
+    float layers=.75+.25*sin(hgt*420.);
+    float fwd=.35+1.6*pow(max(dot(rd,L),0.),3.);
+    vec3 dirC=normalize(ro+rd*tc-uP);float lit=smoothstep(-.6,.4,dot(dirC,L))+fwd*.6;
+    float a=exp(-hgt/.011)*layers*lit*(tHit<1e8?.25:1.);
+    col+=a*vec3(.33,.55,1.)*.75;}}}
+ // barycenter glow
+ {float tc=dot(-ro,rd);if(tc>0.&&tc<tHit){float d=length(-ro-rd*tc);
+   float a=d/tc;col+=uRings*vec3(1.,.85,.3)*(3e-6/(a*a+3e-6))*1.4;}}
+
+ col*=uDim;
+ col=1.-exp(-col*1.6);col=pow(col,vec3(.4545));
+ col*=1.-.35*dot(uv,uv);
+ o=vec4(col,1);
+}`;
+
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);
+  if(!gl.getShaderParameter(x,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(x));document.getElementById('err').style.display='grid';}return x}
+let prog,U={};
+if(gl){
+  const tc=performance.now();prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.getProgramParameter(prog,gl.LINK_STATUS);STATS.compileMs=performance.now()-tc;gl.useProgram(prog);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  for(const n of['uRes','uTime','uRo','uTa','uP','uC','uAway','uDim','uRings'])U[n]=gl.getUniformLocation(prog,n);
+}
+
+/* ----------------------------- overlay ------------------------------ */
+const ov=document.getElementById('ov'),cx=ov.getContext('2d');
+let W,H,DPR,RS=1;
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  ov.width=W*DPR;ov.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);
+  RS=Math.min(1,1.25e6/(W*H*DPR*DPR))*DPR*(PIX?.16:1); // keep the shader fast on big screens; P = pixel mode
+  const g=document.getElementById('gl');g.width=Math.round(W*RS);g.height=Math.round(H*RS);g.style.imageRendering=PIX?'pixelated':'auto';
+  STATS.w=g.width;STATS.h=g.height;STATS.pixel=PIX;
+}
+addEventListener('resize',resize);resize();
+
+/* ----------------------------- chapters ----------------------------- */
+let cur=0,chStart=performance.now(),camK=0;
+const nav=document.getElementById('nav');
+CH.forEach((c,i)=>{const b=document.createElement('button');b.textContent=['I','II','III','IV','V'][i]+' '+c.k.split('· ')[1];b.onclick=()=>go(i);nav.appendChild(b)});
+function go(i){cur=(i+CH.length)%CH.length;chStart=performance.now();
+  [...nav.children].forEach((b,j)=>b.classList.toggle('on',j===cur));
+  sk.textContent=CH[cur].k;sh_.textContent=CH[cur].h;sp.innerHTML=CH[cur].p;
+  trailN=[];trailP=[];minD=1e9;}
+const sk=document.getElementById('sk'),sh_=document.getElementById('sh'),sp=document.getElementById('sp');
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1);if(e.key==='p'||e.key==='P'){PIX=!PIX;resize()}});
+
+// drag to orbit
+let yaw=0,pitch=0,drag=null;
+addEventListener('pointerdown',e=>{if(e.target.closest('nav'))return;drag=[e.clientX,e.clientY,yaw,pitch]});
+addEventListener('pointermove',e=>{if(!drag)return;yaw=drag[2]+(e.clientX-drag[0])*.006;pitch=Math.max(-.6,Math.min(.9,drag[3]+(e.clientY-drag[1])*.004))});
+addEventListener('pointerup',()=>drag=null);
+
+/* ------------------------------ helpers ----------------------------- */
+const C={blue:'#58C4DD',yellow:'#FFD84D',orange:'#E8A15A',ink:'#ECE8E1',dim:'#8C8780',red:'#FC6255',green:'#83C167'};
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+function txt(s,x,y,{size=14,color=C.ink,font='ui-monospace,Menlo,monospace',align='left',alpha=1}={}){
+  cx.globalAlpha=alpha;cx.fillStyle=color;cx.font=`${size}px ${font}`;cx.textAlign=align;cx.fillText(s,x,y);cx.globalAlpha=1;cx.textAlign='left'}
+function wrap(s,x,y,maxW,lh,opt={}){
+  cx.font=`${opt.size||13}px ${opt.font||'ui-monospace,Menlo,monospace'}`;
+  const words=s.split(' ');let line='',yy=y;
+  for(const w of words){const t=line?line+' '+w:w;if(cx.measureText(t).width>maxW&&line){txt(line,x,yy,opt);line=w;yy+=lh}else line=t}
+  if(line)txt(line,x,yy,opt);return yy+lh;}
+
+/* --------------------------- III · 3 : 2 ---------------------------- */
+const aN=30.07,aP=39.48,eP=.2488,bP=aP*Math.sqrt(1-eP*eP);
+let trailN=[],trailP=[],minD=1e9;
+function kepler(M,e){let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));return E}
+function drawResonance(t){
+  const s=Math.min(W,H)/(2*52), ox=W*(W>900?.62:.5), oy=H*(W>900?.48:.4);
+  const orbits=t/9; // one Pluto orbit every 9 s
+  const M=2*Math.PI*orbits,E=kepler(M,eP);
+  const px=aP*(Math.cos(E)-eP),py=bP*Math.sin(E);
+  const th=Math.PI/2+2*Math.PI*1.5*orbits, nx=aN*Math.cos(th),ny=aN*Math.sin(th);
+  const d=Math.hypot(px-nx,py-ny);minD=Math.min(minD,d);
+  const S=(x,y)=>[ox+x*s,oy-y*s];
+  // Neptune orbit
+  cx.strokeStyle=C.blue;cx.globalAlpha=.5;cx.lineWidth=1.2;cx.beginPath();cx.arc(ox,oy,aN*s,0,7);cx.stroke();
+  // Pluto orbit, the part inside Neptune's orbit highlighted
+  for(let k=0;k<=360;k++){const E2=k/360*2*Math.PI,x=aP*(Math.cos(E2)-eP),y=bP*Math.sin(E2),r=Math.hypot(x,y);
+    const [X,Y]=S(x,y);cx.fillStyle=r<aN?C.yellow:C.orange;cx.globalAlpha=r<aN?.9:.45;cx.fillRect(X-.8,Y-.8,1.6,1.6)}
+  cx.globalAlpha=1;
+  // trails
+  trailN.push(S(nx,ny));trailP.push(S(px,py));if(trailN.length>260){trailN.shift();trailP.shift()}
+  for(const [tr,c] of [[trailN,C.blue],[trailP,C.orange]]){cx.strokeStyle=c;cx.lineWidth=2.4;
+    for(let i=1;i<tr.length;i++){cx.globalAlpha=i/tr.length*.8;cx.beginPath();cx.moveTo(...tr[i-1]);cx.lineTo(...tr[i]);cx.stroke()}}
+  cx.globalAlpha=1;
+  // sun, bodies, link
+  const [sx,sy]=S(0,0);const g=cx.createRadialGradient(sx,sy,0,sx,sy,18);g.addColorStop(0,'#fff6c8');g.addColorStop(1,'rgba(255,216,77,0)');
+  cx.fillStyle=g;cx.beginPath();cx.arc(sx,sy,18,0,7);cx.fill();
+  const [NX,NY]=S(nx,ny),[PX,PY]=S(px,py);
+  cx.setLineDash([4,5]);cx.strokeStyle='rgba(236,232,225,.35)';cx.beginPath();cx.moveTo(NX,NY);cx.lineTo(PX,PY);cx.stroke();cx.setLineDash([]);
+  cx.fillStyle=C.blue;cx.beginPath();cx.arc(NX,NY,7,0,7);cx.fill();
+  cx.fillStyle=C.orange;cx.beginPath();cx.arc(PX,PY,4.5,0,7);cx.fill();
+  txt('Neptune',NX+11,NY-8,{color:C.blue,size:12});txt('Pluto',PX+9,PY-7,{color:C.orange,size:12});
+  txt(`${d.toFixed(1)} AU`,(NX+PX)/2+6,(NY+PY)/2,{color:C.dim,size:11});
+  // counters
+  const bx=W>900?Math.min(ox+aP*s*1.25,W-260):24, by=W>900?oy-aP*s*.9:90;
+  const lapsN=Math.floor(orbits*1.5),lapsP=Math.floor(orbits);
+  txt('Neptune laps',bx,by,{color:C.blue,size:12});txt(String(lapsN),bx,by+34,{color:C.blue,size:34,font:'Georgia,serif'});
+  txt('Pluto laps',bx,by+70,{color:C.orange,size:12});txt(String(lapsP),bx,by+104,{color:C.orange,size:34,font:'Georgia,serif'});
+  txt('closest so far',bx,by+140,{color:C.dim,size:12});txt(`${minD.toFixed(1)} AU`,bx,by+164,{size:20,font:'Georgia,serif'});
+  txt('yellow = inside Neptune\'s orbit',bx,by+196,{color:C.yellow,size:11});
+  txt('(last time: 1979–1999)',bx,by+212,{color:C.dim,size:11});
+}
+
+/* ------------------------- IV · not a planet ------------------------ */
+const MU=[["Earth",1.7e6],["Venus",1.35e6],["Jupiter",6.25e5],["Saturn",1.9e5],["Mars",1.8e5],["Mercury",9.1e4],["Uranus",2.9e4],["Neptune",2.4e4],["Ceres",.33],["Eris",.10],["Pluto",.077]];
+function drawDemotion(t){
+  const crit=[["orbits the Sun",true],["round under its own gravity",true],["has cleared its orbit",false]];
+  const x0=W>900?W*.5:24,y0=W>900?H*.16:80;
+  txt('IAU 2006 — a planet …',x0,y0,{color:C.dim,size:12});
+  crit.forEach(([s,ok],i)=>{const a=ease((t-.4-i*.8)/.5);if(a<=0)return;const y=y0+30+i*28;
+    txt(ok?'✓':'✗',x0,y,{color:ok?C.green:C.red,size:18,alpha:a});txt(s,x0+26,y,{size:14,alpha:a,font:'Georgia,serif',color:ok?C.ink:C.red})});
+  // log chart of Soter's μ
+  const cx0=x0,cy0=y0+140,cw=Math.min(W-cx0-40,560),rowH=Math.min(22,(H*.62-cy0+y0)/MU.length);
+  const lo=-2,hi=7,X=v=>cx0+90+(Math.log10(v)-lo)/(hi-lo)*(cw-90);
+  const a=ease((t-2.6)/.6);if(a<=0)return;
+  cx.globalAlpha=a;
+  txt('Soter\'s μ  =  mass of body ÷ mass of everything else in its orbital zone   (log scale)',cx0,cy0-14,{color:C.dim,size:11});
+  // the gap
+  cx.fillStyle='rgba(88,196,221,.07)';cx.fillRect(X(1),cy0,X(5000)-X(1),MU.length*rowH);
+  txt('nothing lives here',(X(1)+X(5000))/2,cy0+MU.length*rowH+16,{color:C.blue,size:11,align:'center'});
+  for(let e=lo;e<=hi;e++){const xx=X(10**e);cx.strokeStyle='rgba(255,255,255,.06)';cx.beginPath();cx.moveTo(xx,cy0);cx.lineTo(xx,cy0+MU.length*rowH);cx.stroke();
+    txt(['0.01','0.1','1','10','100','1k','10k','100k','1M','10M'][e+2],xx,cy0+MU.length*rowH+32,{color:C.dim,size:10,align:'center'})}
+  MU.forEach(([n,v],i)=>{const g=ease((t-2.9-i*.12)/.5);const y=cy0+i*rowH;const isP=n==='Pluto';
+    const w=(X(v)-X(10**lo))*g;cx.fillStyle=isP?C.orange:v>1?C.blue:'#6d6a66';cx.globalAlpha=a*(isP?1:.8);
+    cx.fillRect(X(10**lo),y+3,w,rowH-7);cx.globalAlpha=a;
+    txt(n,cx0+80,y+rowH-7,{size:12,align:'right',color:isP?C.orange:C.ink});
+    if(g>.95)txt(v>=1e6?(v/1e6).toFixed(2).replace(/0$/,'')+'M':v>=1000?Math.round(v/1000)+'k':String(v),X(10**lo)+w+6,y+rowH-7,{size:10,color:C.dim})});
+  cx.globalAlpha=1;
+  const f=ease((t-5.2)/.8);
+  if(f>0)txt('Pluto: 0.077.  Earth: 1,700,000.  Not a planet — still the coolest thing out there.',cx0,cy0+MU.length*rowH+60,{color:C.yellow,size:15,font:'Georgia,serif',alpha:f});
+  if(f>0)txt('source: S. Soter, "What is a planet?", Astronomical Journal 2006',cx0,cy0+MU.length*rowH+80,{color:C.dim,size:10,alpha:f});
+}
+
+/* ---------------------------- V · the brain ------------------------- */
+const RAW="Pluto is a dwarf planet, reclassified by the IAU in August 2006. Its heart, Tombaugh Regio, is a plain of nitrogen ice. Its moon Charon is so heavy that the two orbit a point outside Pluto. One Pluto year lasts 248 Earth years, locked in a 3:2 resonance with Neptune. New Horizons flew past on 14 July 2015. It was demoted, but it is still cool.";
+const CROW="🐦‍⬛v0|PLUTO|cls=dwarf!planet@IAU.2006|♥=Tombaugh.Regio:N2ice|moon=Charon|bary=out|orb=248y|res=3:2♆|fly=NH.2015-07-14|mood=demoted.but.cool";
+const SEATS=[
+  {n:"Sisyphus",m:"Codex · builder",c:C.blue,t:"Dwarf planet (IAU 2006). Heart: Tombaugh Regio, N₂ ice. Binary w/ Charon, barycenter outside. 248 y, 3:2 Neptune. NH flyby 2015-07-14. Ship it."},
+  {n:"Jester",m:"Claude · poet",c:C.yellow,t:"Demoted in '06, it kept its heart — a field of frozen nitrogen — and waltzes with Charon around a point in empty air. It meets Neptune never, on purpose. Still cool."},
+  {n:"Critic",m:"Grok · reviewer",c:C.red,t:"dwarf ✓ · heart = Tombaugh Regio ✓ · barycenter outside ✓ · 248 y ✓ · 3:2 ✓ · NH 14 Jul 2015 ✓ · 'cool' unfalsifiable → approved."}
+];
+const tok=s=>Math.round([...s].length/4);
+let chars=null;
+function drawBrain(t){
+  const mob=W<900, rx=mob?20:W*.46, ry=mob?70:H*.1, rw=mob?W-40:W*.5;
+  // raw text, fading as it is absorbed
+  const absorb=ease((t-1.6)/1.6);
+  txt(`raw English · ${[...RAW].length} chars · ≈${tok(RAW)} tokens (chars ÷ 4)`,rx,ry,{color:C.dim,size:11});
+  wrap(RAW,rx,ry+20,rw,17,{size:12.5,alpha:1-absorb*.85,font:'Georgia,serif'});
+  // hub
+  const hx=mob?W/2:W*.44+(Math.min(230,(W*.54)/3-16)*3+48)/2,hy=mob?H*.46:H*.36;
+  // particles: characters fly from text block into the hub
+  if(!chars||chars.W!==W){chars={W,list:[...RAW].map((ch,i)=>({ch,x:rx+(i%70)/70*rw,y:ry+24+Math.floor(i/70)*17,d:Math.random()*.8}))}}
+  if(t>1.4&&t<4.2)for(const p of chars.list){const k=ease((t-1.6-p.d)/1.4);if(k<=0||k>=1)continue;
+    txt(p.ch,p.x+(hx-p.x)*k,p.y+(hy-p.y)*k,{size:12,alpha:1-k,color:C.blue})}
+  // crow packet at hub
+  const z=ease((t-3.2)/.6);
+  if(z>0){
+    const pw=Math.min(rw,460),pxl=hx-pw/2;
+    cx.globalAlpha=z;cx.strokeStyle=C.blue;cx.fillStyle='rgba(11,11,15,.85)';cx.lineWidth=1;
+    cx.beginPath();cx.roundRect(pxl,hy-34,pw,84,8);cx.fill();cx.stroke();cx.globalAlpha=1;
+    txt('orchestrator · crow code v0',pxl+12,hy-16,{color:C.blue,size:10,alpha:z});
+    wrap(CROW.replace(/\|/g,'| '),pxl+12,hy+2,pw-24,14,{size:10.5,alpha:z});
+    const ratio=tok(RAW)/tok(CROW);
+    txt(`${[...RAW].length} → ${[...CROW].length} chars  ·  ≈${tok(RAW)} → ${tok(CROW)} tok  ·  ${ratio.toFixed(1)}× smaller`,hx,hy+72,{color:C.yellow,size:13,align:'center',alpha:z});
+  }
+  // agents
+  const u=ease((t-4.2)/.6);if(u<=0)return;
+  const colW=mob?W-40:Math.min(230,(W*.54)/3-16);
+  SEATS.forEach((s,i)=>{
+    const ax=mob?20:W*.44+i*(colW+24), ay=mob?H*.58+i*86:hy+150;
+    const ex=ax+colW/2, ey=ay-26;
+    // edge + pulses
+    cx.strokeStyle=s.c;cx.globalAlpha=.3*u;cx.beginPath();cx.moveTo(hx,hy+80);cx.lineTo(ex,ey);cx.stroke();
+    for(let k=0;k<3;k++){const q=((t*.6+k/3+i*.13)%1);cx.globalAlpha=u*(1-q);cx.fillStyle=s.c;cx.beginPath();cx.arc(hx+(ex-hx)*q,hy+80+(ey-hy-80)*q,2.6,0,7);cx.fill()}
+    cx.globalAlpha=1;
+    txt(s.n,ax,ay-4,{color:s.c,size:16,font:'Georgia,serif',alpha:u});txt(s.m,ax+cx.measureText(s.n).width+10,ay-4,{color:C.dim,size:10,alpha:u});
+    const shown=s.t.slice(0,Math.max(0,Math.floor((t-4.6-i*.5)*40)));
+    wrap(shown,ax,ay+16,colW,15,{size:11.5,alpha:u});
+  });
+}
+
+/* ------------------------------ camera ------------------------------ */
+const V=(x,y,z)=>[x,y,z],add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,s)=>a.map(v=>v*s),lerp=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+const norm=a=>{const l=Math.hypot(...a);return a.map(v=>v/l)};
+
+/* ------------------------------- loop ------------------------------- */
+function frame(now){
+  const T=now/1000, t=(now-chStart)/1000;
+  // Pluto–Charon about the barycenter at the origin, to scale (Pluto R = 1)
+  const ang=T*.16, dirC=[Math.cos(ang),0,Math.sin(ang)];
+  const P=mul(dirC,-1.78), Cc=mul(dirC,16.5-1.78), away=mul(dirC,-1);
+  // cameras
+  const side=norm([-dirC[2],0,dirC[0]]);
+  const swing=Math.sin(T*.15)*.5+yaw;
+  const camA=add(P,add(add(mul(away,4.3*Math.cos(swing)),mul(side,4.3*Math.sin(swing))),[0,.7+pitch*2,0]));
+  const yb=yaw+T*.03, camB=[Math.sin(yb)*44,17+pitch*24,Math.cos(yb)*44];
+  const wantB=cur>=1?1:0;camK+=(wantB-camK)*.035;
+  const k=ease(camK), ro=lerp(camA,camB,k), ta=lerp(P,[0,0,0],k);
+  const dim=cur>=2?.13:1, rings=cur===1?1:0;
+
+  if(gl){
+    gl.viewport(0,0,gl.canvas.width,gl.canvas.height);
+    gl.uniform2f(U.uRes,gl.canvas.width,gl.canvas.height);gl.uniform1f(U.uTime,T);
+    gl.uniform3fv(U.uRo,ro);gl.uniform3fv(U.uTa,ta);gl.uniform3fv(U.uP,P);gl.uniform3fv(U.uC,Cc);gl.uniform3fv(U.uAway,away);
+    gl.uniform1f(U.uDim,frame.dim=(frame.dim??1)+(dim-(frame.dim??1))*.05);
+    gl.uniform1f(U.uRings,frame.rg=(frame.rg??0)+(rings-(frame.rg??0))*.05);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    if(STATS.firstFrameMs===null){gl.finish();STATS.firstFrameMs=performance.now();}
+  }
+  // rolling FPS, posted to a parent page (stats.html) once per second
+  frame.n=(frame.n||0)+1;frame.last=frame.last||now;
+  if(now-frame.last>=1000){STATS.fps=frame.n*1000/(now-frame.last);STATS.frameMs=1000/STATS.fps;frame.n=0;frame.last=now;STATS.chapter=cur;
+    window.__plutoStats=STATS;if(parent!==window)parent.postMessage({type:'pluto-stats',...STATS},'*');}
+  cx.clearRect(0,0,W,H);
+  if(cur===1){ // label the barycenter on screen
+    const f=norm(ta.map((v,i)=>v-ro[i])),r=norm([f[2],0,-f[0]]).map(v=>-v),u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+    const rel=[0,0,0].map((v,i)=>v-ro[i]),z=rel.reduce((s,v,i)=>s+v*f[i],0);
+    if(z>0){const sx=W/2+rel.reduce((s,v,i)=>s+v*r[i],0)/z*1.6*H,sy=H/2-rel.reduce((s,v,i)=>s+v*u[i],0)/z*1.6*H;
+      const a=ease((t-1.5)/1);txt('✕ barycenter',sx+10,sy-10,{color:C.yellow,size:12,alpha:a});}
+  }
+  if(cur===2)drawResonance(t);
+  if(cur===3)drawDemotion(t);
+  if(cur===4)drawBrain(t);
+  requestAnimationFrame(frame);
+}
+if(Q.has('embed'))document.body.classList.add('embed');
+go(Math.min(4,Math.max(0,+(Q.get('ch')||0))));requestAnimationFrame(frame);
+</script>
+</body>
+</html>
