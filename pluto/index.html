@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pluto — not a planet, still cool</title>
+<style>
+  :root{--ink:#e9e3d8;--dim:#8a8378;--heart:#f3e6d2;--acc:#d9a46b}
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:#05060a;color:var(--ink);font:15px/1.55 ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
+  canvas{position:fixed;inset:0}
+  .panel{position:fixed;right:4vw;top:50%;transform:translateY(-50%);width:min(420px,86vw);z-index:2}
+  h1{font:600 13px/1 ui-monospace,monospace;letter-spacing:.3em;color:var(--dim);text-transform:uppercase;margin-bottom:18px}
+  .poem p{opacity:0;transform:translateY(6px);transition:all .9s}
+  .poem p.on{opacity:1;transform:none}
+  .poem p+p{margin-top:8px}
+  .crow{margin-top:26px;border-top:1px solid #222;padding-top:16px}
+  .crow pre{color:var(--dim);font-size:11.5px;white-space:pre-wrap;word-break:break-all}
+  .seats{display:flex;gap:8px;margin:12px 0}
+  button{background:none;border:1px solid #333;color:var(--ink);font:inherit;font-size:12px;padding:6px 10px;cursor:pointer;border-radius:3px}
+  button:hover,button.on{border-color:var(--acc);color:var(--acc)}
+  #out{min-height:5.5em;font-size:13px}
+  .legend{position:fixed;left:3vw;bottom:3vh;color:var(--dim);font-size:11px;z-index:2}
+  @media(max-width:800px){.panel{top:auto;bottom:4vh;transform:none}.legend{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="panel">
+  <h1>134340 · Pluto</h1>
+  <div class="poem" id="poem"></div>
+
+  <div class="crow">
+    <pre id="crow"></pre>
+    <div class="seats">
+      <button data-seat="sisyphus">unzip as Sisyphus</button>
+      <button data-seat="jester">unzip as Jester</button>
+      <button data-seat="critic">unzip as Critic</button>
+    </div>
+    <div id="out"></div>
+  </div>
+</div>
+
+<a href="deep.html" style="position:fixed;left:3vw;top:3vh;z-index:3;color:#d9a46b;font:12px ui-monospace,monospace;text-decoration:none;border:1px solid #d9a46b55;padding:7px 12px;border-radius:20px">go deeper — 5 chapters →</a>
+<a href="stats.html" style="position:fixed;left:3vw;top:calc(3vh + 40px);z-index:3;color:#58C4DD;font:12px ui-monospace,monospace;text-decoration:none;border:1px solid #58C4DD55;padding:7px 12px;border-radius:20px">stats // making-of →</a>
+<div class="legend">✕ = Pluto–Charon barycenter · it sits outside Pluto · not to scale<br>dashed ring = Neptune's orbit, which Pluto crosses</div>
+
+<script>
+// ---------- poem (mirrors pluto.txt, in the style of mars.txt) ----------
+const POEM = [
+  "cold and far but my heart is made of ice",
+  "Although this has been confirmed, we are sad to announce you: I am not a planet. The question that remains costs nothing.",
+  "hello there, from five and a half light-hours away",
+  "You don't know what you are doing at the edge of the Kuiper belt. You there.",
+  "whatever you could tell me arrives tomorrow",
+  "They demoted me in 2006. I am still the coolest thing out here — at -230 °C, literally."
+];
+const poemEl = document.getElementById('poem');
+POEM.forEach((l,i)=>{const p=document.createElement('p');p.textContent=l;poemEl.appendChild(p);setTimeout(()=>p.classList.add('on'),600+i*900)});
+
+// ---------- crow code: one compressed line, unzipped per agent persona ----------
+const CROW = `🐦‍⬛v0|PLUTO
+cls=dwarf!planet@IAU.2006|♥=Tombaugh.Regio:N2ice
+moon=Charon|bary=out|orb=248y|res=3:2♆
+fly=NewHorizons.2015|mood=demoted.but.cool`;
+document.getElementById('crow').textContent = CROW;
+
+// each seat expands the same packet in its own dialect (placeholders — Codex fills richer dialects in agents/*.md)
+const SEATS = {
+  sisyphus: "TASK: render dwarf planet 134340. Body r=1188 km, heart = Tombaugh Regio (nitrogen ice). Binary with Charon, barycenter outside primary. Orbit 248 y, 3:2 with Neptune. Status: reclassified 2006. Ship it.",
+  jester:   "Once a planet, now a 'dwarf' — and yet it wears a heart of frozen nitrogen on its sleeve and dances with Charon around a point in empty space. Demoted? Darling, it's just more exclusive now.",
+  critic:   "Check: 'not a planet' ✓ (IAU 2006, hasn't cleared its orbit). Barycenter outside Pluto ✓. Heart = Sputnik Planitia + Tombaugh Regio ✓. Coolness: unfalsifiable, approved."
+};
+const out = document.getElementById('out');
+let typing;
+document.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-seat]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  clearInterval(typing);const t=SEATS[b.dataset.seat];let i=0;out.textContent='';
+  typing=setInterval(()=>{out.textContent=t.slice(0,++i);if(i>=t.length)clearInterval(typing)},14);
+});
+
+// ---------- scene ----------
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H,DPR,stars=[],belt=[];
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  c.width=W*DPR;c.height=H*DPR;c.style.width=W+'px';c.style.height=H+'px';x.setTransform(DPR,0,0,DPR,0,0);
+  stars=Array.from({length:Math.floor(W*H/2600)},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.2,t:Math.random()*6}));
+  belt=Array.from({length:700},()=>({a:Math.random()*Math.PI*2,d:.9+Math.random()*.35,s:.00004+Math.random()*.00006,r:Math.random()*1.3}));
+}
+addEventListener('resize',resize);resize();
+
+function heart(cx,cy,s,rot){
+  x.save();x.translate(cx,cy);x.rotate(rot);x.scale(s,s);
+  x.beginPath();x.moveTo(0,.35);
+  x.bezierCurveTo(-.05,.25,-.6,.05,-.55,-.3);x.bezierCurveTo(-.5,-.62,-.1,-.6,0,-.32);
+  x.bezierCurveTo(.1,-.6,.5,-.62,.55,-.3);x.bezierCurveTo(.6,.05,.05,.25,0,.35);
+  x.restore();
+}
+
+function draw(t){
+  x.fillStyle='#05060a';x.fillRect(0,0,W,H);
+  // stars
+  for(const s of stars){x.globalAlpha=.35+.35*Math.sin(t/900+s.t);x.fillStyle='#fff';x.fillRect(s.x,s.y,s.r,s.r)}
+  x.globalAlpha=1;
+
+  const cx=W<800?W/2:W*.36, cy=W<800?H*.32:H/2, R=Math.min(W,H)*(W<800?.42:.46);
+
+  // Kuiper belt (tilted ellipse)
+  for(const b of belt){
+    const a=b.a+t*b.s, px=cx+Math.cos(a)*R*b.d, py=cy+Math.sin(a)*R*b.d*.32;
+    x.fillStyle=`rgba(190,180,160,${.15+b.r*.25})`;x.fillRect(px,py,b.r,b.r);
+  }
+  // Neptune's orbit — Pluto's eccentric path crosses it
+  x.setLineDash([3,6]);x.strokeStyle='rgba(110,150,220,.35)';
+  x.beginPath();x.ellipse(cx,cy,R*.78,R*.78*.32,0,0,Math.PI*2);x.stroke();x.setLineDash([]);
+
+  // Pluto–Charon binary around barycenter (exaggerated: barycenter outside Pluto)
+  const pr=Math.min(W,H)*.075, ang=t/2600;
+  const dP=pr*1.35, dC=pr*3.3;
+  const px=cx+Math.cos(ang)*dP, py=cy+Math.sin(ang)*dP*.55;
+  const qx=cx-Math.cos(ang)*dC, qy=cy-Math.sin(ang)*dC*.55;
+  const charonBehind=Math.sin(ang)>0;
+
+  function charon(){
+    const cr=pr*.51;const g=x.createRadialGradient(qx-cr*.35,qy-cr*.35,cr*.1,qx,qy,cr);
+    g.addColorStop(0,'#bdb6ad');g.addColorStop(.7,'#6c665f');g.addColorStop(1,'#2a2724');
+    x.fillStyle=g;x.beginPath();x.arc(qx,qy,cr,0,Math.PI*2);x.fill();
+    // Mordor Macula — Charon's reddish cap
+    x.fillStyle='rgba(120,55,40,.55)';x.beginPath();x.ellipse(qx,qy-cr*.62,cr*.45,cr*.22,0,0,Math.PI*2);x.fill();
+  }
+  if(charonBehind)charon();
+
+  // Pluto body
+  const g=x.createRadialGradient(px-pr*.4,py-pr*.4,pr*.1,px,py,pr);
+  g.addColorStop(0,'#e8d3b6');g.addColorStop(.55,'#b48a64');g.addColorStop(1,'#3a2618');
+  x.fillStyle=g;x.beginPath();x.arc(px,py,pr,0,Math.PI*2);x.fill();
+  // dark equatorial band (Cthulhu Macula)
+  x.save();x.beginPath();x.arc(px,py,pr,0,Math.PI*2);x.clip();
+  x.fillStyle='rgba(70,30,20,.45)';x.beginPath();x.ellipse(px-pr*.55,py+pr*.25,pr*.6,pr*.22,-.2,0,Math.PI*2);x.fill();
+  // the heart — Tombaugh Regio, pulsing softly
+  const beat=1+.035*Math.sin(t/420)*Math.max(0,Math.sin(t/420));
+  heart(px+pr*.22,py+pr*.08,pr*.95*beat,.25);
+  const hg=x.createRadialGradient(px+pr*.1,py,0,px+pr*.2,py,pr*.7);
+  hg.addColorStop(0,'rgba(250,240,225,.95)');hg.addColorStop(1,'rgba(240,225,200,.55)');
+  x.fillStyle=hg;x.fill();
+  // terminator shadow
+  const sh=x.createLinearGradient(px-pr,py-pr,px+pr,py+pr);sh.addColorStop(.55,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.55)');
+  x.fillStyle=sh;x.fillRect(px-pr,py-pr,pr*2,pr*2);
+  x.restore();
+  // thin blue haze atmosphere
+  x.strokeStyle='rgba(120,170,255,.35)';x.lineWidth=2;x.beginPath();x.arc(px,py,pr+2,0,Math.PI*2);x.stroke();x.lineWidth=1;
+
+  if(!charonBehind)charon();
+
+  // barycenter
+  x.strokeStyle='rgba(217,164,107,.9)';const k=5;
+  x.beginPath();x.moveTo(cx-k,cy-k);x.lineTo(cx+k,cy+k);x.moveTo(cx+k,cy-k);x.lineTo(cx-k,cy+k);x.stroke();
+
+  // labels
+  x.fillStyle='rgba(233,227,216,.7)';x.font='11px ui-monospace,monospace';
+  x.fillText('PLUTO',px+pr+8,py-pr*.6);x.fillText('CHARON',qx+pr*.6,qy-pr*.4);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
